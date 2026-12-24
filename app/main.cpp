@@ -685,6 +685,11 @@ static void renderScene() {
 }
 
 // ------------------------------------------------------------ UI
+static void sameLineIfFits(const char* nextLabel) {
+    ImGui::SameLine();
+    float w = ImGui::CalcTextSize(nextLabel).x + ImGui::GetStyle().FramePadding.x * 2;
+    if (ImGui::GetContentRegionAvail().x < w) ImGui::NewLine();
+}
 static void toolButton(const char* label, Tool t) {
     bool dis = !A.editOn && t != Tool::Camera;
     bool on = A.tool == t && !dis;
@@ -793,7 +798,7 @@ static void drawUI() {
                     ObjList* L = curList();
                     if (L && L->usedBy.size() > 1 && ImGui::IsItemHovered()) {}
                     if (L) { std::string u = "Used by: "; for (size_t i = 0; i < L->usedBy.size(); i++) u += (i ? ", " : "") + L->usedBy[i]; ImGui::TextWrapped("%s", u.c_str()); }
-                    toolButton("Select/Move", Tool::Select); ImGui::SameLine(); toolButton("Rotate", Tool::Rotate); ImGui::SameLine(); toolButton("Add", Tool::Add); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
+                    toolButton("Select/Move", Tool::Select); sameLineIfFits("Rotate"); toolButton("Rotate", Tool::Rotate); sameLineIfFits("Add"); toolButton("Add", Tool::Add); sameLineIfFits("Turn view"); toolButton("Turn view", Tool::Camera);
                     if (A.tool == Tool::Add) {
                         ImGui::SetNextItemWidth(-1);
                         if (ImGui::BeginCombo("##addtype", objTypeInfo(A.addType).name)) { for (int t = 0; t < NUM_OBJ_TYPES; t++) { char b[64]; snprintf(b, 64, "%d: %s", t, objTypeInfo(t).name); if (ImGui::Selectable(b, t == A.addType)) A.addType = t; } ImGui::EndCombo(); }
@@ -843,8 +848,8 @@ static void drawUI() {
                         if (ImGui::RadioButton("1 player model", !A.use2p)) { A.use2p = false; A.vtxSel = -1; } ImGui::SameLine();
                         if (ImGui::RadioButton("2 player model", A.use2p)) { A.use2p = true; A.vtxSel = -1; }
                     }
-                    toolButton("Vertex", Tool::Select); ImGui::SameLine(); toolButton("Raise", Tool::Raise); ImGui::SameLine(); toolButton("Lower", Tool::Lower); ImGui::SameLine(); toolButton("Smooth", Tool::Smooth);
-                    toolButton("Flatten", Tool::Flatten); ImGui::SameLine(); toolButton("Paint", Tool::Paint); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
+                    toolButton("Vertex", Tool::Select); sameLineIfFits("Raise"); toolButton("Raise", Tool::Raise); sameLineIfFits("Lower"); toolButton("Lower", Tool::Lower); sameLineIfFits("Smooth"); toolButton("Smooth", Tool::Smooth);
+                    toolButton("Flatten", Tool::Flatten); sameLineIfFits("Paint"); toolButton("Paint", Tool::Paint); sameLineIfFits("Turn view"); toolButton("Turn view", Tool::Camera);
                     if (isBrush(A.tool)) {
                         ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##r", &A.brushR, 100, 4000, "Radius %.0f");
                         ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##k", &A.brushK, 20, 2000, "Strength %.0f");
@@ -882,8 +887,8 @@ static void drawUI() {
                     }
                     if (K) {
                         ImGui::Checkbox("Ground", &A.showTris); ImGui::SameLine(); ImGui::Checkbox("Walls", &A.showWalls);
-                        toolButton("Corner", Tool::Corner); ImGui::SameLine(); toolButton("Wall point", Tool::WallPoint); ImGui::SameLine(); toolButton("Draw wall", Tool::WallDraw);
-                        toolButton("Add ground", Tool::SolidAdd); ImGui::SameLine(); toolButton("Remove ground", Tool::SolidRemove); ImGui::SameLine(); toolButton("Delete", Tool::CollDelete); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
+                        toolButton("Corner", Tool::Corner); sameLineIfFits("Wall point"); toolButton("Wall point", Tool::WallPoint); sameLineIfFits("Draw wall"); toolButton("Draw wall", Tool::WallDraw);
+                        toolButton("Add ground", Tool::SolidAdd); sameLineIfFits("Remove ground"); toolButton("Remove ground", Tool::SolidRemove); sameLineIfFits("Delete"); toolButton("Delete", Tool::CollDelete); sameLineIfFits("Turn view"); toolButton("Turn view", Tool::Camera);
                         if (isBrush(A.tool)) { ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##cr", &A.brushR, 100, 4000, "Radius %.0f"); }
                         switch (A.tool) {
                             case Tool::Corner: ImGui::TextWrapped("Ground (red) is what riders ride up onto: beaches, slopes, ramps. Tap a corner and drag up or down."); break;
@@ -969,10 +974,19 @@ static void drawUI() {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.06f, 0.09f, 0.22f, 1));
         ImGui::Begin("legend", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoInputs);
         ImGui::PopStyleColor();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 6 * A.scale));
+        float lineX = 0, maxX = lw - ImGui::GetStyle().WindowPadding.x * 2; bool firstDot = true;
         auto dot = [&](uint32_t rgba, const char* txt) {
-            ImVec2 p = ImGui::GetCursorScreenPos(); float r = ImGui::GetTextLineHeight() * 0.38f;
+            float r0 = ImGui::GetTextLineHeight() * 0.38f;
+            float itemW = r0 * 2.4f + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(txt).x;
+            if (!firstDot) {  // wrap onto the next line instead of running off the edge
+                if (lineX + 22 * A.scale + itemW > maxX) { lineX = 0; }  // no SameLine: next item starts a new line
+                else { ImGui::SameLine(0, 22 * A.scale); lineX += 22 * A.scale; }
+            }
+            firstDot = false; lineX += itemW;
+            ImVec2 p = ImGui::GetCursorScreenPos(); float r = r0;
             ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + r, p.y + ImGui::GetTextLineHeight() * 0.5f), r, IM_COL32(rgba >> 24, (rgba >> 16) & 255, (rgba >> 8) & 255, 255));
-            ImGui::Dummy(ImVec2(r * 2.4f, ImGui::GetTextLineHeight())); ImGui::SameLine(); ImGui::TextUnformatted(txt); ImGui::SameLine(0, 22 * A.scale);
+            ImGui::Dummy(ImVec2(r * 2.4f, ImGui::GetTextLineHeight())); ImGui::SameLine(); ImGui::TextUnformatted(txt);
         };
         if (A.mode == Mode::Collision) { dot(0xE83030FF, "Ground (ride-on)"); dot(0xFF9620FF, "Wall"); dot(0x40FFFFFF, "Open-water side"); }
         else if (A.mode == Mode::Terrain) { dot(0xFF40FFFF, "Selected vertex"); dot(0xFFFF00FF, "Brush"); }
@@ -983,7 +997,7 @@ static void drawUI() {
             uint32_t col[6] = {0xE83030FF, 0xF0D020FF, 0x30D0E0FF, 0xFFFFFFFF, 0x9090A0FF, 0x40E060FF};
             for (int i = 0; i < 6; i++) if (cnt[i]) { char b[48]; snprintf(b, 48, "%s %d", nm[i], cnt[i]); dot(col[i], b); }
         }
-        ImGui::NewLine();
+        ImGui::PopStyleVar();
         ImGui::End();
     }
     // ---- status bar

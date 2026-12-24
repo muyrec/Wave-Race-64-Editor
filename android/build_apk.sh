@@ -22,7 +22,7 @@ for abi in $ABIS; do
 done
 $BT/aapt2 compile --dir app/src/main/res -o $OUT/res/res.zip
 $BT/aapt2 link -o $OUT/base.apk -I $JAR --manifest app/src/main/AndroidManifest.xml $OUT/res/res.zip \
-  --java $OUT/gen --min-sdk-version 21 --target-sdk-version 34 --version-code 6 --version-name 1.5 --auto-add-overlay
+  --java $OUT/gen --min-sdk-version 21 --target-sdk-version 34 --version-code 7 --version-name 1.6 --auto-add-overlay
 find app/src/main/java $OUT/gen -name "*.java" > $OUT/sources.txt
 javac -nowarn --release 8 -classpath $JAR -d $OUT/java @$OUT/sources.txt 2>&1 | grep -v -E "^warning|^Note|deprecat|unchecked|^[0-9]+ warning" || true
 $BT/d8 --release --min-api 21 --lib $JAR --output $OUT/apk $(find $OUT/java -name "*.class")

@@ -4,9 +4,9 @@
 
 ## Downloads
 
-- Android: [WR64MapEditor-1.5-Android.apk](downloads/WR64MapEditor-1.5-Android.apk)
-- Windows 64-bit: [WR64MapEditor-1.5-Windows-x64.zip](downloads/WR64MapEditor-1.5-Windows-x64.zip)
-- Windows 32-bit: [WR64MapEditor-1.5-Windows-x86.zip](downloads/WR64MapEditor-1.5-Windows-x86.zip)
+- Android: [WR64MapEditor-1.6-Android.apk](downloads/WR64MapEditor-1.6-Android.apk)
+- Windows 64-bit: [WR64MapEditor-1.6-Windows-x64.zip](downloads/WR64MapEditor-1.6-Windows-x64.zip)
+- Windows 32-bit: [WR64MapEditor-1.6-Windows-x86.zip](downloads/WR64MapEditor-1.6-Windows-x86.zip)
 
 You need your own Wave Race 64 (USA, v1.1) ROM. None is included.
 

@@ -73,6 +73,6 @@ float uiScale() {
     float s = ddpi / 96.0f; return s < 1 ? 1 : s > 3 ? 3 : s;
 }
 bool isTouchDevice() { return false; }
-std::string version() { return "1.5"; }
+std::string version() { return "1.6"; }
 }
 #endif
