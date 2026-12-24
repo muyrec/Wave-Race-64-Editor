@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.16)
+project(WR64MapEditor CXX C)
+if(WIN32)
+  enable_language(RC)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui CACHE PATH "Dear ImGui")
+set(SDL2_DIR_SRC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL2 CACHE PATH "SDL2 source")
+
+if(ANDROID)
+  # SDL2 is added by the Android project (android/app/jni/CMakeLists.txt)
+else()
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST OFF CACHE BOOL "" FORCE)
+  add_subdirectory(${SDL2_DIR_SRC} sdl2 EXCLUDE_FROM_ALL)
+endif()
+
+set(SOURCES
+  core/mio0.cpp core/wr64.cpp
+  app/main.cpp app/platform_desktop.cpp app/platform_android.cpp
+  ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
+  ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
+
+if(ANDROID)
+  add_library(main SHARED ${SOURCES})
+  target_compile_definitions(main PRIVATE IMGUI_IMPL_OPENGL_ES2)
+  target_link_libraries(main SDL2 SDL2main GLESv2 log android)
+  target_include_directories(main PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends ${SDL2_DIR_SRC}/include)
+else()
+  if(WIN32)
+    add_executable(WR64MapEditor WIN32 ${SOURCES} app/win/app.rc)
+    target_link_libraries(WR64MapEditor SDL2::SDL2main SDL2::SDL2-static opengl32 comdlg32)
+    target_link_options(WR64MapEditor PRIVATE -static -static-libgcc -static-libstdc++)
+    target_compile_definitions(WR64MapEditor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
+  else()
+    add_executable(WR64MapEditor ${SOURCES})
+    target_link_libraries(WR64MapEditor SDL2::SDL2main SDL2::SDL2-static GL)
+  endif()
+  target_include_directories(WR64MapEditor PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+endif()

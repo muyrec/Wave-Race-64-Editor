@@ -1,0 +1,8 @@
+/build*/
+android/build/
+android/local.properties
+*.keystore
+*.z64
+*.n64
+*.v64
+android/.gradle/
