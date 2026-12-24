@@ -46,7 +46,7 @@ float uiScale() {
     return s < 1.5f ? 1.5f : s > 3.5f ? 3.5f : s;
 }
 bool isTouchDevice() { return true; }
-std::string version() { return "1.6"; }
+std::string version() { return "1.7"; }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_muyrec_wr64editor_EditorActivity_nativeOnRomPicked(JNIEnv* env, jclass, jbyteArray data, jstring name) {

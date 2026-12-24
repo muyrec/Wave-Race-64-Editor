@@ -143,6 +143,7 @@ bool Project::load(const std::vector<uint8_t>& romBytes, std::string& err) {
         }
     }
     loadCollision();
+    loadWaves();
     return true;
 }
 
@@ -150,6 +151,7 @@ bool Project::anyDirty() const {
     for (auto& l : lists) if (l.dirty) return true;
     for (auto& c : courses) if (c.geo1p.dirty || c.geo2p.dirty) return true;
     for (auto& k : colls) if (k.dirty) return true;
+    if (waves.dirty) return true;
     return false;
 }
 
@@ -580,6 +582,51 @@ int Project::collisionFollowTerrain(int course, bool p2) {
     return moved;
 }
 
+
+// ---------------- waves ----------------
+// Instruction patch points (USA Rev 1). Each is checked against the original opcode before use.
+struct ImmPatch { uint32_t ram; uint32_t opMask; };   // upper 16 bits of the instruction must match
+static const uint32_t W_LEVEL1P = 0x800EABEC, W_LEVEL2P = 0x800EAC00;
+static const ImmPatch W_CALM = {0x80094974, 0x24040000}, W_ROUGH = {0x80094918, 0x24040000};
+static const ImmPatch W_RANDRANGE = {0x80094990, 0x24010000}, W_RANDMIN = {0x8009499C, 0x24840000};
+static const ImmPatch W_TIDECOURSE = {0x80051244, 0x24010000}, W_TIDE2 = {0x80051290, 0x2841FF00}, W_TIDE3 = {0x800512B4, 0x2841FF00};
+static const ImmPatch W_SWELL = {0x800514A0, 0x24060000};
+
+static bool immOk(const std::vector<uint8_t>& rom, const ImmPatch& p) { return (be32(&rom[ram2rom(p.ram)]) & 0xFFFF0000) == (p.opMask & 0xFFFF0000); }
+static int16_t immGet(const std::vector<uint8_t>& rom, const ImmPatch& p) { return (int16_t)be16(&rom[ram2rom(p.ram) + 2]); }
+static void immSet(std::vector<uint8_t>& rom, const ImmPatch& p, int16_t v) { put16(&rom[ram2rom(p.ram) + 2], (uint16_t)v); }
+
+void Project::loadWaves() {
+    WaveSettings w;
+    bool ok = immOk(rom, W_CALM) && immOk(rom, W_ROUGH) && immOk(rom, W_RANDRANGE) && immOk(rom, W_RANDMIN) &&
+              immOk(rom, W_TIDECOURSE) && (be32(&rom[ram2rom(W_TIDE2.ram)]) >> 16) == 0x2841 && (be32(&rom[ram2rom(W_TIDE3.ram)]) >> 16) == 0x2841 && immOk(rom, W_SWELL);
+    if (ok) {
+        for (int c = 0; c < NUM_COURSES; c++) { w.level1p[c] = (int16_t)be16(&rom[ram2rom(W_LEVEL1P) + 2 * c]); w.level2p[c] = (int16_t)be16(&rom[ram2rom(W_LEVEL2P) + 2 * c]); }
+        w.ttCalm = immGet(rom, W_CALM); w.ttRough = immGet(rom, W_ROUGH);
+        w.ttRandMin = immGet(rom, W_RANDMIN); w.ttRandMax = (int16_t)(w.ttRandMin + immGet(rom, W_RANDRANGE) - 1);
+        int16_t tc = immGet(rom, W_TIDECOURSE); w.tideCourse = (tc >= 0 && tc < NUM_COURSES) ? tc : -1;
+        w.tideLap2 = (int16_t)(immGet(rom, W_TIDE2) - 1); w.tideLap3 = (int16_t)(immGet(rom, W_TIDE3) - 1);
+        w.swell = (int16_t)-immGet(rom, W_SWELL);
+        w.valid = true;
+    }
+    waves = w; wavesOrig = w;
+}
+
+static void saveWaves(const WaveSettings& w, std::vector<uint8_t>& out) {
+    auto clampi = [](int v, int lo, int hi) { return (int16_t)std::max(lo, std::min(hi, v)); };
+    for (int c = 0; c < NUM_COURSES; c++) {
+        put16(&out[ram2rom(W_LEVEL1P) + 2 * c], (uint16_t)clampi(w.level1p[c], 0, WAVE_MAX));
+        put16(&out[ram2rom(W_LEVEL2P) + 2 * c], (uint16_t)clampi(w.level2p[c], 0, WAVE_MAX));
+    }
+    immSet(out, W_CALM, clampi(w.ttCalm, 0, WAVE_MAX)); immSet(out, W_ROUGH, clampi(w.ttRough, 0, WAVE_MAX));
+    int mn = clampi(w.ttRandMin, 0, WAVE_MAX), mx = clampi(w.ttRandMax, mn, WAVE_MAX);
+    immSet(out, W_RANDMIN, (int16_t)mn); immSet(out, W_RANDRANGE, (int16_t)(mx - mn + 1));
+    immSet(out, W_TIDECOURSE, w.tideCourse >= 0 && w.tideCourse < NUM_COURSES ? w.tideCourse : 99);
+    int l2 = clampi(w.tideLap2, -400, 0), l3 = clampi(w.tideLap3, -400, 0);
+    immSet(out, W_TIDE2, (int16_t)(l2 + 1)); immSet(out, W_TIDE3, (int16_t)(l3 + 1));
+    immSet(out, W_SWELL, (int16_t)-clampi(w.swell, 0, 300));
+}
+
 // ---------------- saving ----------------
 struct Alloc {
     std::vector<uint8_t>& rom; uint32_t cur;
@@ -736,9 +783,10 @@ bool Project::buildRom(std::vector<uint8_t>& out, std::string& report) {
             geoSaved++;
         }
     }
+    if (waves.valid && waves.dirty) saveWaves(waves, out);
     fixCrc(out);
-    snprintf(buf, sizeof buf, "Saved %d object list(s), %d collision set(s) and %d terrain model(s); %d block(s) moved to free space. ROM size %u MB.",
-             changedLists, collSaved, geoSaved, movedBlocks, (unsigned)(out.size() >> 20));
+    snprintf(buf, sizeof buf, "Saved %d object list(s), %d collision set(s), %d terrain model(s)%s; %d block(s) moved to free space. ROM size %u MB.",
+             changedLists, collSaved, geoSaved, waves.dirty ? " and the wave settings" : "", movedBlocks, (unsigned)(out.size() >> 20));
     report += buf;
     return true;
 }

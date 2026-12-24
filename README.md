@@ -4,9 +4,9 @@
 
 ## Downloads
 
-- Android: [WR64MapEditor-1.6-Android.apk](downloads/WR64MapEditor-1.6-Android.apk)
-- Windows 64-bit: [WR64MapEditor-1.6-Windows-x64.zip](downloads/WR64MapEditor-1.6-Windows-x64.zip)
-- Windows 32-bit: [WR64MapEditor-1.6-Windows-x86.zip](downloads/WR64MapEditor-1.6-Windows-x86.zip)
+- Android: [WR64MapEditor-1.7-Android.apk](downloads/WR64MapEditor-1.7-Android.apk)
+- Windows 64-bit: [WR64MapEditor-1.7-Windows-x64.zip](downloads/WR64MapEditor-1.7-Windows-x64.zip)
+- Windows 32-bit: [WR64MapEditor-1.7-Windows-x86.zip](downloads/WR64MapEditor-1.7-Windows-x86.zip)
 
 You need your own Wave Race 64 (USA, v1.1) ROM. None is included.
 
@@ -37,6 +37,13 @@ You load your own ROM, edit the courses, and save a new `.z64` that runs on emul
 - Sunset Bay and Port Blue have a second ("alternate") set used with their Alternate B layouts.
 - The collision lookup grids are rebuilt automatically when you save.
 
+**Waves**:
+- Wave strength for every course, separately for 1-player and 2-player races (0 = flat calm, up to 80 = very rough).
+- The tide: choose which course's water drops on laps 2 and 3 (originally Southern Island) and how far it drops.
+- Strength of the roaming swell maker that sends big rolling swells across the course.
+- The Time Trial wave options: Calm, Rough and the Random range.
+- An animated preview, with a lap picker that shows the tide level on the tide course.
+
 Undo/redo covers every edit. Nothing touches your ROM file: **Save ROM** writes a new file.
 
 ## Limits you should know
@@ -53,7 +60,7 @@ Undo/redo covers every edit. Nothing touches your ROM file: **Save ROM** writes 
 
 ## Controls
 
-The toolbar along the top picks the course and the mode (Objects, Terrain, Collision); the panel on the right shows
+The toolbar along the top picks the course and the mode (Objects, Terrain, Collision, Waves); the panel on the right shows
 details and tools. **Edit** is off when you start: you can drag around the map and tap things to see their details
 without moving anything by accident. Turn **Edit** on to move, add, delete or brush. **3D** switches between the
 top-down map and the 3D view. **Water** shows or hides the water surface. **Exit** closes the editor (it asks first if you have unsaved changes).

@@ -86,6 +86,19 @@ struct Collision {
     bool dirty = false;
 };
 
+// ---------- waves ----------
+// Wave strength seeds the game's water grid at the start of a race (higher = rougher water).
+struct WaveSettings {
+    bool valid = false;
+    int16_t level1p[NUM_COURSES] = {}, level2p[NUM_COURSES] = {};  // per course, 1-player and 2-player races
+    int16_t ttCalm = 10, ttRough = 40, ttRandMin = 10, ttRandMax = 40; // Time Trial wave options
+    int16_t tideCourse = 7;            // course whose water drops on laps 2 and 3 (-1 = none)
+    int16_t tideLap2 = -100, tideLap3 = -150;  // water level on those laps (0 = normal)
+    int16_t swell = 50;                // strength of the roaming swell maker (1-player, not Twilight City)
+    bool dirty = false;
+};
+static const int WAVE_MAX = 80;      // above this the game's wave heights can overflow
+
 struct Course {
     int id = 0;
     std::vector<int> lists;        // indices into Project::lists
@@ -103,12 +116,14 @@ public:
     int collisionFollowTerrain(int course, bool p2);
     std::vector<ObjList> lists;
     std::vector<Collision> colls;
+    WaveSettings waves, wavesOrig;
     Course courses[NUM_COURSES];
     std::vector<uint8_t> rom;        // big-endian .z64 image as loaded
     bool anyDirty() const;
 private:
     bool decodeGeometry(Geometry& g, int geoIndex);
     void loadCollision();
+    void loadWaves();
 };
 
 uint32_t be32(const uint8_t* p);

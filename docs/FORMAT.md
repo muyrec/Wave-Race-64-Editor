@@ -46,6 +46,15 @@ Cell = s16 byte offset into u8 lists of wall numbers ending in 0 (so at most 255
 
 Cell index: flag 0 → `((z>>shiftZ) << bitsX) | (x>>shiftX)`; flag 1 → `((x>>shiftX) << bitsZ) | (z>>shiftZ)`.
 
+## Waves
+
+- Wave strength per course: `s16[9]` at RAM `0x800EABEC` (1-player) and `0x800EAC00` (2-player). It scales the random
+  swells the game puts into its 384x128 water grid when a race starts. Values above about 80 can overflow the grid.
+- Time Trial options (code immediates): calm `0x80094974`, rough `0x80094918`, random = `min (0x8009499C) + rand % range (0x80094990)`.
+- Tide (function at `0x80051238`): course number compared at `0x80051244`; on lap 2 the water level drops by 1 per frame
+  until it reaches `imm-1` of `slti` at `0x80051290`, on lap 3 until `imm-1` at `0x800512B4`.
+- Roaming swell maker: strength is the negated immediate at `0x800514A0` (`-50`); it runs in 1-player races except on course 6.
+
 ## Checksum
 
 Standard CIC-6102 CRC over `0x1000–0x101000`, stored at `0x10`/`0x14`.

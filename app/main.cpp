@@ -84,11 +84,12 @@ static void drawArrays(const Prog& p, GLuint vbo, GLenum mode, int first, int co
 }
 
 // ------------------------------------------------------------ editor state
-enum class Mode { Objects, Terrain, Collision };
+enum class Mode { Objects, Terrain, Collision, Waves };
 enum class Tool { Select, Rotate, Add, Camera, Raise, Lower, Smooth, Flatten, Paint, Corner, WallPoint, WallDraw, CollDelete, SolidAdd, SolidRemove };
 
 struct Undo {
     bool terrain = false;
+    bool waves = false; WaveSettings wBefore2, wAfter2;
     int coll = -1; std::vector<CollTri> tBefore, tAfter; std::vector<CollWall> wBefore, wAfter;
     int list = -1; std::vector<Obj> before, after;
     int course = 0; bool p2 = false; std::vector<GeoVtx> vBefore, vAfter;
@@ -117,6 +118,7 @@ struct App {
     std::map<uint64_t, std::vector<uint32_t>> weldGroups; const Geometry* weldFor = nullptr;
     bool showHelp = false; bool panelOpen = true; float scale = 1; bool confirmQuit = false; bool quitNow = false; bool notOnDisk = false;
     bool editOn = false;
+    int previewLap = 1; bool previewWaves = true; float waveTime = 0;
     int collSel = -1; int cornerTri = -1, cornerV = -1; int wallSel = -1, wallEnd = 0; bool showTris = true, showWalls = true, showCollAlways = false;
     bool drawingWall = false; V3 wallA = {0, 0, 0}, wallB = {0, 0, 0};
 };
@@ -205,7 +207,8 @@ static void doUndo(bool redo) {
     auto& from = redo ? A.redo : A.undo; auto& to = redo ? A.undo : A.redo;
     if (from.empty()) return;
     Undo u = from.back(); from.pop_back();
-    if (u.coll >= 0) { Collision& K = A.proj.colls[u.coll]; K.tris = redo ? u.tAfter : u.tBefore; K.walls = redo ? u.wAfter : u.wBefore; K.dirty = true; A.cornerTri = -1; A.wallSel = -1; }
+    if (u.waves) { A.proj.waves = redo ? u.wAfter2 : u.wBefore2; A.proj.waves.dirty = true; }
+    else if (u.coll >= 0) { Collision& K = A.proj.colls[u.coll]; K.tris = redo ? u.tAfter : u.tBefore; K.walls = redo ? u.wAfter : u.wBefore; K.dirty = true; A.cornerTri = -1; A.wallSel = -1; }
     else if (u.terrain) { applyVerts(u.course, u.p2, redo ? u.vAfter : u.vBefore); }
     else { ObjList& L = A.proj.lists[u.list]; L.objs = redo ? u.after : u.before; L.dirty = true; if (A.objSel >= (int)L.objs.size()) A.objSel = (int)L.objs.size() - 1; }
     to.push_back(u);
@@ -606,9 +609,28 @@ static void renderScene() {
     }
     glBindTexture(GL_TEXTURE_2D, A.whiteTex); glUniform1f(A.prog.uUseTex, 0);
     std::vector<RV> tri, lines;
-    if (A.showWater) {
+    float waterY = 0;
+    if (A.mode == Mode::Waves && A.proj.waves.valid && A.proj.waves.tideCourse == A.course)
+        waterY = A.previewLap == 2 ? A.proj.waves.tideLap2 : A.previewLap == 3 ? A.proj.waves.tideLap3 : 0;
+    if (A.showWater && A.mode == Mode::Waves && A.proj.waves.valid) {
+        // animated preview: amplitude follows the course's 1-player wave strength
+        float amp = A.proj.waves.level1p[A.course] * 2.2f + A.proj.waves.swell * 0.25f;
+        float t = A.previewWaves ? A.waveTime : 0;
+        const int N = 96; float ext = 24000, cx = A.target.x, cz = A.target.z, step = ext * 2 / N;
+        std::vector<RV> w; w.reserve(N * N * 6);
+        auto h = [&](float x, float z) { return waterY + amp * (sinf(x * 0.0011f + t * 1.1f) * 0.6f + sinf(z * 0.0016f - t * 0.9f) * 0.5f + sinf((x - z) * 0.0031f + t * 1.7f) * 0.3f); };
+        for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) {
+            float x0 = cx - ext + i * step, z0 = cz - ext + j * step, x1 = x0 + step, z1 = z0 + step;
+            float hs[4] = {h(x0, z0), h(x1, z0), h(x1, z1), h(x0, z1)};
+            auto v = [&](float x, float z, float y) { float k = std::max(0.0f, std::min(1.0f, 0.5f + (y - waterY) / std::max(1.0f, amp * 2.5f))); return RV{x, y, z, 0, 0, (uint8_t)(30 + 150 * k), (uint8_t)(110 + 120 * k), (uint8_t)(185 + 60 * k), 150}; };
+            RV a = v(x0, z0, hs[0]), b = v(x1, z0, hs[1]), c = v(x1, z1, hs[2]), d = v(x0, z1, hs[3]);
+            w.push_back(a); w.push_back(b); w.push_back(c); w.push_back(a); w.push_back(c); w.push_back(d);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, A.dynVbo); glBufferData(GL_ARRAY_BUFFER, w.size() * sizeof(RV), w.data(), GL_STREAM_DRAW);
+        glDepthMask(GL_FALSE); drawArrays(A.prog, A.dynVbo, GL_TRIANGLES, 0, (int)w.size()); glDepthMask(GL_TRUE);
+    } else if (A.showWater) {
         float s = 40000; uint8_t wr = 40, wg = 120, wb = 190, wa = 120;
-        RV q[6] = {{-s, 0, -s, 0, 0, wr, wg, wb, wa}, {s, 0, -s, 0, 0, wr, wg, wb, wa}, {s, 0, s, 0, 0, wr, wg, wb, wa}, {-s, 0, -s, 0, 0, wr, wg, wb, wa}, {s, 0, s, 0, 0, wr, wg, wb, wa}, {-s, 0, s, 0, 0, wr, wg, wb, wa}};
+        RV q[6] = {{-s, waterY, -s, 0, 0, wr, wg, wb, wa}, {s, waterY, -s, 0, 0, wr, wg, wb, wa}, {s, waterY, s, 0, 0, wr, wg, wb, wa}, {-s, waterY, -s, 0, 0, wr, wg, wb, wa}, {s, waterY, s, 0, 0, wr, wg, wb, wa}, {-s, waterY, s, 0, 0, wr, wg, wb, wa}};
         std::vector<RV> w(q, q + 6);
         glBindBuffer(GL_ARRAY_BUFFER, A.dynVbo); glBufferData(GL_ARRAY_BUFFER, w.size() * sizeof(RV), w.data(), GL_STREAM_DRAW);
         glDepthMask(GL_FALSE); drawArrays(A.prog, A.dynVbo, GL_TRIANGLES, 0, 6); glDepthMask(GL_TRUE);
@@ -742,6 +764,7 @@ static void drawUI() {
         if (pill("Objects", A.mode == Mode::Objects)) { A.mode = Mode::Objects; A.tool = Tool::Select; }
         if (pill("Terrain", A.mode == Mode::Terrain)) { A.mode = Mode::Terrain; A.tool = Tool::Select; }
         if (pill("Collision", A.mode == Mode::Collision)) { A.mode = Mode::Collision; A.tool = Tool::Corner; }
+        if (pill("Waves", A.mode == Mode::Waves)) { A.mode = Mode::Waves; A.tool = Tool::Camera; }
         if (pill("Fit", false)) frameCourse();
         if (pill("Edit", A.editOn)) { A.editOn = !A.editOn; if (A.strokeActive) { A.strokeActive = false; A.dragging = false; } }
         if (pill("3D", !A.topView)) A.topView = !A.topView;
@@ -771,7 +794,7 @@ static void drawUI() {
             if (ImGui::Button("Open ROM", ImVec2(-1, 0))) platform::openRom([](std::vector<uint8_t> d, std::string n) { loadRomBytes(std::move(d), n); });
         } else {
             {
-                const char* mname = A.mode == Mode::Objects ? "Course objects" : A.mode == Mode::Terrain ? "Terrain" : "Collision";
+                const char* mname = A.mode == Mode::Objects ? "Course objects" : A.mode == Mode::Terrain ? "Terrain" : A.mode == Mode::Waves ? "Waves" : "Collision";
                 ImGui::PushFont(gBigFont); ImGui::Text("%s: %s", kCourseNames[A.course], mname); ImGui::PopFont();
                 Course& C0 = A.proj.courses[A.course]; Geometry* g0 = curGeo(); Collision* k0 = curColl();
                 size_t nobj = curList() ? curList()->objs.size() : 0;
@@ -924,6 +947,71 @@ static void drawUI() {
                         ImGui::TextDisabled("%zu ground triangles, %zu walls", K->tris.size(), K->walls.size());
                     } else ImGui::TextWrapped("No collision data found for this course.");
                 }
+                if (A.mode == Mode::Waves) {
+                    WaveSettings& W = A.proj.waves; const WaveSettings& O0 = A.proj.wavesOrig;
+                    if (!W.valid) ImGui::TextWrapped("The wave settings in this ROM don't look like the original game's, so they can't be edited.");
+                    else {
+                        static Undo wu; static bool wOpen = false;
+                        WaveSettings pre = W;
+                        auto track = [&]() {
+                            if (ImGui::IsItemActivated()) { wu = Undo(); wu.waves = true; wu.wBefore2 = pre; wOpen = true; }
+                            if (ImGui::IsItemDeactivated() && wOpen) { wOpen = false; wu.wAfter2 = A.proj.waves; A.proj.waves.dirty = true; pushUndo(wu); }
+                        };
+                        auto slider = [&](const char* id, const char* fmt, int16_t& v, int lo, int hi) {
+                            int x = v; ImGui::SetNextItemWidth(-1);
+                            if (ImGui::SliderInt(id, &x, lo, hi, fmt)) { v = (int16_t)x; W.dirty = true; }
+                            track();
+                        };
+                        ImGui::BeginDisabled(!A.editOn);
+                        ImGui::SeparatorText(kCourseNames[A.course]);
+                        char f1[64], f2[64];
+                        snprintf(f1, 64, "1 player: %%d  (original %d)", O0.level1p[A.course]);
+                        snprintf(f2, 64, "2 players: %%d  (original %d)", O0.level2p[A.course]);
+                        slider("##w1", f1, W.level1p[A.course], 0, WAVE_MAX);
+                        slider("##w2", f2, W.level2p[A.course], 0, WAVE_MAX);
+                        ImGui::TextDisabled("0 = flat calm, 10 = Drake Lake, 40 = Marine Fortress.");
+                        if (ImGui::Button("Use for all courses")) {
+                            Undo u; u.waves = true; u.wBefore2 = W;
+                            for (int c = 0; c < NUM_COURSES; c++) { W.level1p[c] = W.level1p[A.course]; W.level2p[c] = W.level2p[A.course]; }
+                            W.dirty = true; u.wAfter2 = W; pushUndo(u);
+                        }
+                        ImGui::SeparatorText("Tide (water drops on laps 2 and 3)");
+                        {
+                            const char* cur = W.tideCourse >= 0 ? kCourseNames[W.tideCourse] : "No course";
+                            ImGui::SetNextItemWidth(-1);
+                            if (ImGui::BeginCombo("##tide", cur)) {
+                                Undo u; u.waves = true; u.wBefore2 = W; int before = W.tideCourse;
+                                if (ImGui::Selectable("No course", W.tideCourse < 0)) W.tideCourse = -1;
+                                for (int c = 0; c < NUM_COURSES; c++) if (ImGui::Selectable(kCourseNames[c], W.tideCourse == c)) W.tideCourse = (int16_t)c;
+                                if (before != W.tideCourse) { W.dirty = true; u.wAfter2 = W; pushUndo(u); }
+                                ImGui::EndCombo();
+                            }
+                            ImGui::TextDisabled("Only one course can have the tide. The original is Southern Island.");
+                            slider("##t2", "Lap 2 water level: %d", W.tideLap2, -300, 0);
+                            slider("##t3", "Lap 3 water level: %d", W.tideLap3, -300, 0);
+                        }
+                        ImGui::SeparatorText("Rolling swells");
+                        slider("##sw", "Swell strength: %d  (original 50)", W.swell, 0, 300);
+                        ImGui::TextDisabled("An invisible swell maker roams the course (1-player races, every course except Twilight City).");
+                        ImGui::SeparatorText("Time Trial wave options");
+                        slider("##tc", "Calm: %d", W.ttCalm, 0, WAVE_MAX);
+                        slider("##tr", "Rough: %d", W.ttRough, 0, WAVE_MAX);
+                        slider("##rmin", "Random from: %d", W.ttRandMin, 0, WAVE_MAX);
+                        if (W.ttRandMax < W.ttRandMin) W.ttRandMax = W.ttRandMin;
+                        slider("##rmax", "Random up to: %d", W.ttRandMax, 0, WAVE_MAX);
+                        if (W.ttRandMax < W.ttRandMin) W.ttRandMin = W.ttRandMax;
+                        ImGui::Separator();
+                        if (ImGui::Button("Reset all waves to original")) { Undo u; u.waves = true; u.wBefore2 = W; W = O0; W.dirty = true; u.wAfter2 = W; pushUndo(u); }
+                        ImGui::EndDisabled();
+                        ImGui::SeparatorText("Preview");
+                        ImGui::Checkbox("Animate waves", &A.previewWaves);
+                        if (W.tideCourse == A.course) {
+                            ImGui::TextUnformatted("Show lap:"); ImGui::SameLine();
+                            ImGui::RadioButton("1", &A.previewLap, 1); ImGui::SameLine(); ImGui::RadioButton("2", &A.previewLap, 2); ImGui::SameLine(); ImGui::RadioButton("3", &A.previewLap, 3);
+                        }
+                        ImGui::TextDisabled("The preview is a guide; the game simulates its own water.");
+                    }
+                }
                 ImGui::Separator();
                 if (ImGui::CollapsingHeader("View options")) {
                     ImGui::Checkbox("Water plane", &A.showWater);
@@ -988,7 +1076,8 @@ static void drawUI() {
             ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + r, p.y + ImGui::GetTextLineHeight() * 0.5f), r, IM_COL32(rgba >> 24, (rgba >> 16) & 255, (rgba >> 8) & 255, 255));
             ImGui::Dummy(ImVec2(r * 2.4f, ImGui::GetTextLineHeight())); ImGui::SameLine(); ImGui::TextUnformatted(txt);
         };
-        if (A.mode == Mode::Collision) { dot(0xE83030FF, "Ground (ride-on)"); dot(0xFF9620FF, "Wall"); dot(0x40FFFFFF, "Open-water side"); }
+        if (A.mode == Mode::Waves) { char b[64]; snprintf(b, 64, "Wave strength %d", A.proj.waves.level1p[A.course]); dot(0x40B0F0FF, b); if (A.proj.waves.tideCourse == A.course) dot(0xF0D020FF, "Tide course"); }
+        else if (A.mode == Mode::Collision) { dot(0xE83030FF, "Ground (ride-on)"); dot(0xFF9620FF, "Wall"); dot(0x40FFFFFF, "Open-water side"); }
         else if (A.mode == Mode::Terrain) { dot(0xFF40FFFF, "Selected vertex"); dot(0xFFFF00FF, "Brush"); }
         else {
             int cnt[6] = {0, 0, 0, 0, 0, 0};
@@ -1110,7 +1199,7 @@ int main(int argc, char** argv) {
     if (getenv("WR64_TOP")) A.topView = true;
     if (getenv("WR64_SEL")) A.objSel = atoi(getenv("WR64_SEL"));
     int forceTab = getenv("WR64_TAB") ? atoi(getenv("WR64_TAB")) : -1;
-    if (forceTab == 1) { A.mode = Mode::Terrain; A.tool = Tool::Select; } else if (forceTab == 2) { A.mode = Mode::Collision; A.tool = Tool::Corner; }
+    if (forceTab == 1) { A.mode = Mode::Terrain; A.tool = Tool::Select; } else if (forceTab == 2) { A.mode = Mode::Collision; A.tool = Tool::Corner; } else if (forceTab == 3) { A.mode = Mode::Waves; A.tool = Tool::Camera; }
     if (getenv("WR64_EDIT")) A.editOn = true;
     if (getenv("WR64_3D")) A.topView = false;
     if (getenv("WR64_NOWATER")) A.showWater = false;
@@ -1163,6 +1252,7 @@ int main(int argc, char** argv) {
         platform::pump();
         if (A.dragging && A.strokeActive && A.mode == Mode::Terrain && isBrush(A.tool) && !A.gesture) applyBrush(io.DeltaTime > 0 ? std::min(io.DeltaTime, 0.1f) : 0.016f);
 
+        A.waveTime += io.DeltaTime > 0 ? std::min(io.DeltaTime, 0.1f) : 0.016f;
         int dw, dh; SDL_GL_GetDrawableSize(A.win, &dw, &dh); A.vw = dw; A.vh = dh;
         ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL2_NewFrame(); ImGui::NewFrame();
         // viewport pointer events: decided after NewFrame so ImGui knows which window is under the finger
