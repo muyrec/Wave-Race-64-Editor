@@ -511,10 +511,11 @@ static void pointerMove(float x, float y, bool rightOrCam, bool middle) {
         return;
     }
     if (middle) { pan(dx, dy); return; }
-    if (rightOrCam || A.tool == Tool::Camera || !A.loaded || !A.editOn || !A.strokeActive && A.mode == Mode::Objects && A.objSel < 0) { orbit(dx, dy); return; }
+    if (rightOrCam || A.tool == Tool::Camera) { orbit(dx, dy); return; }   // turn / tilt the view
+    if (!A.loaded || !A.editOn || (!A.strokeActive && A.mode == Mode::Objects && A.objSel < 0)) { pan(dx, dy); return; }   // one finger moves the map
     V3 o, d; screenRay(x, y, o, d);
     if (A.mode == Mode::Objects) {
-        ObjList* L = curList(); if (!L || A.objSel < 0) { orbit(dx, dy); return; }
+        ObjList* L = curList(); if (!L || A.objSel < 0) { pan(dx, dy); return; }
         Obj& ob = L->objs[A.objSel];
         if (A.tool == Tool::Rotate) { int a = (ob.angle + (int)lrintf(dx * 0.6f)) % 360; if (a < 0) a += 360; ob.angle = (int16_t)a; }
         else { V3 h; if (rayPlaneY(o, d, 0, h)) { ob.x = (int16_t)std::max(-32000.0f, std::min(32000.0f, h.x)); ob.z = (int16_t)std::max(-32000.0f, std::min(32000.0f, h.z)); } }
@@ -522,20 +523,20 @@ static void pointerMove(float x, float y, bool rightOrCam, bool middle) {
     } else if (A.mode == Mode::Collision) {
         Collision* K = curColl(); if (!K) return;
         if (A.tool == Tool::Corner) {
-            if (A.cornerTri < 0) { orbit(dx, dy); return; }
+            if (A.cornerTri < 0) { pan(dx, dy); return; }
             float* p = K->tris[A.cornerTri].v[A.cornerV];
             float k = A.dist / std::max(1, A.vh) * 1.2f;
             moveCorner(p[0], std::max(-32000.0f, std::min(32000.0f, roundf(p[1] - dy * k))), p[2]);
         } else if (A.tool == Tool::WallPoint) {
-            if (A.wallSel < 0) { orbit(dx, dy); return; }
+            if (A.wallSel < 0) { pan(dx, dy); return; }
             V3 h; if (rayPlaneY(o, d, 0, h)) moveWallEnd(roundf(h.x), roundf(h.z));
         } else if (A.tool == Tool::WallDraw) { V3 h; if (A.drawingWall && rayPlaneY(o, d, 0, h)) A.wallB = h; }
         else if (isBrush(A.tool)) { A.brushHitValid = rayTerrain(o, d, A.brushHit); solidBrush(); }
-        else orbit(dx, dy);
+        else pan(dx, dy);
     } else {
         Geometry* g = curGeo(); if (!g) return;
         if (A.tool == Tool::Select) {
-            if (A.vtxSel < 0) { orbit(dx, dy); return; }
+            if (A.vtxSel < 0) { pan(dx, dy); return; }
             float k = A.dist / std::max(1, A.vh) * 1.2f;
             int ny = (int)lrintf(g->verts[A.vtxSel].y - dy * k);
             ny = std::max(-32000, std::min(32000, ny));
@@ -792,7 +793,7 @@ static void drawUI() {
                     ObjList* L = curList();
                     if (L && L->usedBy.size() > 1 && ImGui::IsItemHovered()) {}
                     if (L) { std::string u = "Used by: "; for (size_t i = 0; i < L->usedBy.size(); i++) u += (i ? ", " : "") + L->usedBy[i]; ImGui::TextWrapped("%s", u.c_str()); }
-                    toolButton("Select/Move", Tool::Select); ImGui::SameLine(); toolButton("Rotate", Tool::Rotate); ImGui::SameLine(); toolButton("Add", Tool::Add); ImGui::SameLine(); toolButton("Camera", Tool::Camera);
+                    toolButton("Select/Move", Tool::Select); ImGui::SameLine(); toolButton("Rotate", Tool::Rotate); ImGui::SameLine(); toolButton("Add", Tool::Add); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
                     if (A.tool == Tool::Add) {
                         ImGui::SetNextItemWidth(-1);
                         if (ImGui::BeginCombo("##addtype", objTypeInfo(A.addType).name)) { for (int t = 0; t < NUM_OBJ_TYPES; t++) { char b[64]; snprintf(b, 64, "%d: %s", t, objTypeInfo(t).name); if (ImGui::Selectable(b, t == A.addType)) A.addType = t; } ImGui::EndCombo(); }
@@ -843,7 +844,7 @@ static void drawUI() {
                         if (ImGui::RadioButton("2 player model", A.use2p)) { A.use2p = true; A.vtxSel = -1; }
                     }
                     toolButton("Vertex", Tool::Select); ImGui::SameLine(); toolButton("Raise", Tool::Raise); ImGui::SameLine(); toolButton("Lower", Tool::Lower); ImGui::SameLine(); toolButton("Smooth", Tool::Smooth);
-                    toolButton("Flatten", Tool::Flatten); ImGui::SameLine(); toolButton("Paint", Tool::Paint); ImGui::SameLine(); toolButton("Camera", Tool::Camera);
+                    toolButton("Flatten", Tool::Flatten); ImGui::SameLine(); toolButton("Paint", Tool::Paint); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
                     if (isBrush(A.tool)) {
                         ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##r", &A.brushR, 100, 4000, "Radius %.0f");
                         ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##k", &A.brushK, 20, 2000, "Strength %.0f");
@@ -882,7 +883,7 @@ static void drawUI() {
                     if (K) {
                         ImGui::Checkbox("Ground", &A.showTris); ImGui::SameLine(); ImGui::Checkbox("Walls", &A.showWalls);
                         toolButton("Corner", Tool::Corner); ImGui::SameLine(); toolButton("Wall point", Tool::WallPoint); ImGui::SameLine(); toolButton("Draw wall", Tool::WallDraw);
-                        toolButton("Add ground", Tool::SolidAdd); ImGui::SameLine(); toolButton("Remove ground", Tool::SolidRemove); ImGui::SameLine(); toolButton("Delete", Tool::CollDelete); ImGui::SameLine(); toolButton("Camera", Tool::Camera);
+                        toolButton("Add ground", Tool::SolidAdd); ImGui::SameLine(); toolButton("Remove ground", Tool::SolidRemove); ImGui::SameLine(); toolButton("Delete", Tool::CollDelete); ImGui::SameLine(); toolButton("Turn view", Tool::Camera);
                         if (isBrush(A.tool)) { ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##cr", &A.brushR, 100, 4000, "Radius %.0f"); }
                         switch (A.tool) {
                             case Tool::Corner: ImGui::TextWrapped("Ground (red) is what riders ride up onto: beaches, slopes, ramps. Tap a corner and drag up or down."); break;
@@ -1006,8 +1007,8 @@ static void drawUI() {
         ImGui::SetNextWindowSize(ImVec2(std::min(io.DisplaySize.x * 0.9f, 560 * s), 0), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x / 2, io.DisplaySize.y / 2), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::Begin("Help", &A.showHelp, ImGuiWindowFlags_NoCollapse);
-        ImGui::TextWrapped("Edit is off at start: one finger moves around the map and a tap shows details. Turn on Edit (toolbar) to move or change things. Two fingers: pinch to zoom, drag to pan, twist to turn.");
-        ImGui::TextWrapped("Mouse: left = tool, right-drag = orbit, middle-drag = pan, wheel = zoom. Keys: E toggles Edit, W toggles water, Ctrl+Z undo, Ctrl+Y redo, Delete removes the selected object, T toggles the 3D view.");
+        ImGui::TextWrapped("One finger moves the map (in Edit, dragging an object moves the object instead). A tap shows details. Two fingers: pinch to zoom, twist to turn. Turn view tool: one finger turns and tilts the 3D view.");
+        ImGui::TextWrapped("Mouse: left-drag = move the map (or the dragged object in Edit), right-drag = turn and tilt, wheel = zoom. Keys: E toggles Edit, W toggles water, Ctrl+Z undo, Ctrl+Y redo, Delete removes the selected object, T toggles the 3D view.");
         ImGui::TextWrapped("Collision: red ground triangles are surfaces riders ride on (beaches, slopes); orange walls stop riders. Edit them on the Collision tab.");
         ImGui::TextWrapped("Course objects: each course has several layouts (Championship Normal/Hard/Expert, Stunt Mode and others). Pick one in the Layout list. The order of objects is the route order.");
         ImGui::TextWrapped("Save ROM writes a new .z64 with your changes and a fixed checksum. Keep your original ROM as a backup.");

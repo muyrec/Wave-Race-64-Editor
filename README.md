@@ -4,9 +4,9 @@
 
 ## Downloads
 
-- Android: [WR64MapEditor-1.4-Android.apk](downloads/WR64MapEditor-1.4-Android.apk)
-- Windows 64-bit: [WR64MapEditor-1.4-Windows-x64.zip](downloads/WR64MapEditor-1.4-Windows-x64.zip)
-- Windows 32-bit: [WR64MapEditor-1.4-Windows-x86.zip](downloads/WR64MapEditor-1.4-Windows-x86.zip)
+- Android: [WR64MapEditor-1.5-Android.apk](downloads/WR64MapEditor-1.5-Android.apk)
+- Windows 64-bit: [WR64MapEditor-1.5-Windows-x64.zip](downloads/WR64MapEditor-1.5-Windows-x64.zip)
+- Windows 32-bit: [WR64MapEditor-1.5-Windows-x86.zip](downloads/WR64MapEditor-1.5-Windows-x86.zip)
 
 You need your own Wave Race 64 (USA, v1.1) ROM. None is included.
 
@@ -60,9 +60,9 @@ top-down map and the 3D view. **Water** shows or hides the water surface. **Exit
 
 | | Touch (Android) | Mouse (Windows) |
 |---|---|---|
-| Pan the map (Edit off) / use tool (Edit on) | one finger | left button |
-| Orbit | Camera tool + one finger | right-drag |
-| Pan | two-finger drag | middle-drag |
+| Move the map | one finger | left-drag (or middle-drag) |
+| Move the selected thing (Edit on) | one finger on it | left-drag on it |
+| Turn and tilt the 3D view | Turn view tool + one finger | right-drag |
 | Zoom | pinch | wheel |
 | Turn | two-finger twist | right-drag |
 
